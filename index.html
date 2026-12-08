@@ -358,6 +358,12 @@
         <option value="Регистрация и посадка">Регистрация и посадка</option>
       </select>
     </div>
+    <div class="field" style="background:#e8f7f4;border:1px solid #b5e2d9;border-radius:12px;padding:12px">
+      <label style="display:flex;align-items:center;gap:9px;color:#087b70;font-weight:750;margin:0">
+        <input type="checkbox" id="f-side-job" style="width:19px;height:19px;accent-color:#079b91">
+        Это подработка
+      </label>
+    </div>
     <div class="row">
       <div class="field">
         <label>Начало задачи</label>
@@ -412,6 +418,7 @@ let activeTab = 'flights';
 let scheduleDate = null;
 let calendarMonth = new Date();
 let calendarSelected = localDateISO();
+let calendarStatsPeriod = 'month';
 const SHIFT_ANCHOR_DATE = '2026-11-14';
 const VAULT_KEY = 'dme_password_vault_v1';
 let vaultRecords = [];
@@ -731,6 +738,34 @@ function isoDateLocal(d){return [d.getFullYear(),String(d.getMonth()+1).padStart
 function shiftForDate(iso){const a=new Date(SHIFT_ANCHOR_DATE+'T12:00:00'),b=new Date(iso+'T12:00:00');const n=Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000);return ['День','Ночь','Отсыпной','Выходной'][((n%4)+4)%4];}
 function shiftClass(x){return x==='День'?'shift-day':x==='Ночь'?'shift-night':x==='Отсыпной'?'shift-rest':'shift-off';}
 function changeCalendarMonth(n){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+n,1);render();}
+function setCalendarStatsPeriod(period){calendarStatsPeriod=period;render();}
+function calendarStatsHtml(){
+  const y=calendarMonth.getFullYear(),m=calendarMonth.getMonth();
+  const inPeriod=f=>{
+    if(!f.date)return false;
+    const d=new Date(f.date+'T12:00:00');
+    return calendarStatsPeriod==='all'||(calendarStatsPeriod==='year'&&d.getFullYear()===y)||(calendarStatsPeriod==='month'&&d.getFullYear()===y&&d.getMonth()===m);
+  };
+  const rows=flights.filter(inPeriod),extra=rows.filter(f=>f.sideJob),regular=rows.length-extra.length;
+  const share=rows.length?Math.round(extra.length/rows.length*100):0;
+  let buckets=[];
+  if(calendarStatsPeriod==='month'){
+    const weeks=Math.ceil(new Date(y,m+1,0).getDate()/7);
+    buckets=Array.from({length:weeks},(_,i)=>({label:(i+1)+' нед.',count:0}));
+    extra.forEach(f=>{const day=Number(f.date.slice(8,10));buckets[Math.floor((day-1)/7)].count++;});
+  }else if(calendarStatsPeriod==='year'){
+    buckets=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'].map(label=>({label,count:0}));
+    extra.forEach(f=>{const d=new Date(f.date+'T12:00:00');buckets[d.getMonth()].count++;});
+  }else{
+    const byMonth={};
+    extra.forEach(f=>{const key=f.date.slice(0,7);byMonth[key]=(byMonth[key]||0)+1;});
+    buckets=Object.keys(byMonth).sort().slice(-12).map(key=>({label:key.slice(5,7)+'.'+key.slice(2,4),count:byMonth[key]}));
+  }
+  const max=Math.max(1,...buckets.map(x=>x.count));
+  const bars=buckets.length?buckets.map(x=>'<div style="flex:1;min-width:0;text-align:center"><div style="height:76px;display:flex;align-items:flex-end;justify-content:center"><div title="'+x.count+' подработок" style="width:70%;max-width:30px;height:'+Math.max(3,Math.round(x.count/max*70))+'px;background:#079b91;border-radius:6px 6px 2px 2px"></div></div><div style="font-size:10px;color:var(--dim);margin-top:5px">'+x.label+'</div><div style="font-size:10px;font-weight:800">'+x.count+'</div></div>').join(''):'<div class="empty" style="padding:16px">Пока нет данных о подработках</div>';
+  const periodLabel=calendarStatsPeriod==='month'?'За месяц':calendarStatsPeriod==='year'?'За год':'За всё время';
+  return '<div class="section-heading" style="margin-top:22px">Статистика работы</div><div class="calendar-info" style="margin-top:0"><div style="display:flex;gap:6px;margin-bottom:14px"><button class="btn '+(calendarStatsPeriod==='month'?'primary':'')+'" onclick="setCalendarStatsPeriod(\'month\')">Месяц</button><button class="btn '+(calendarStatsPeriod==='year'?'primary':'')+'" onclick="setCalendarStatsPeriod(\'year\')">Год</button><button class="btn '+(calendarStatsPeriod==='all'?'primary':'')+'" onclick="setCalendarStatsPeriod(\'all\')">Всё время</button></div><div style="font-size:12px;color:var(--dim);margin-bottom:10px">'+periodLabel+(calendarStatsPeriod==='all'?'':' · '+(calendarStatsPeriod==='month'?names[m]+' '+y:y))+'</div><div class="grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div style="background:var(--card2);border-radius:11px;padding:12px"><div style="font-size:11px;color:var(--dim)">Всего рейсов</div><div style="font-size:27px;font-weight:850">'+rows.length+'</div></div><div style="background:#e4f5f2;border-radius:11px;padding:12px;color:#087b70"><div style="font-size:11px">Подработки</div><div style="font-size:27px;font-weight:850">'+extra.length+'</div></div><div style="background:var(--card2);border-radius:11px;padding:12px"><div style="font-size:11px;color:var(--dim)">Рейсы в смене</div><div style="font-size:27px;font-weight:850">'+regular+'</div></div><div style="background:var(--card2);border-radius:11px;padding:12px"><div style="font-size:11px;color:var(--dim)">Доля подработок</div><div style="font-size:27px;font-weight:850">'+share+'%</div></div></div><div style="font-weight:800;margin:16px 0 8px">Подработки по '+(calendarStatsPeriod==='month'?'неделям':'периодам')+'</div><div style="display:flex;gap:5px;align-items:flex-end">'+bars+'</div></div>';
+}
 function openCalendarDate(iso){calendarSelected=iso;scheduleDate=iso;switchTab('schedule');}
 function renderCalendar(){
 const list=document.getElementById('list'),names=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
@@ -738,7 +773,7 @@ const first=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1),off
 flights.forEach(f=>{if(f.date)counts[f.date]=(counts[f.date]||0)+1;});let cells='';
 for(let i=0;i<42;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i),iso=isoDateLocal(d),shift=shiftForDate(iso),count=counts[iso]||0,cls=['calendar-day',shiftClass(shift),d.getMonth()!==calendarMonth.getMonth()?'outside':'',iso===localDateISO()?'today':'',iso===calendarSelected?'selected':''].filter(Boolean).join(' ');cells+='<button class="'+cls+'" onclick="openCalendarDate(&quot;'+iso+'&quot;)"><span class="day-num">'+d.getDate()+'</span><span class="shift-name">'+shift+'</span>'+(count?'<span class="flight-count">'+count+' рейс.</span>':'')+'</button>';}
 const selected=calendarSelected||localDateISO(),shift=shiftForDate(selected),count=counts[selected]||0;
-list.innerHTML='<div class="section-heading">Мой график смен</div><div class="calendar-head"><button class="btn" onclick="changeCalendarMonth(-1)">‹</button><div class="calendar-month">'+names[calendarMonth.getMonth()]+' '+calendarMonth.getFullYear()+'</div><button class="btn" onclick="changeCalendarMonth(1)">›</button></div><div class="calendar-grid">'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>'<div class="calendar-weekday">'+x+'</div>').join('')+cells+'</div><div class="calendar-legend"><span><i class="legend-dot" style="background:#2563eb"></i>День</span><span><i class="legend-dot" style="background:#0f766e"></i>Ночь</span><span><i class="legend-dot" style="background:#d97706"></i>Отсыпной</span><span><i class="legend-dot" style="background:#64748b"></i>Выходной</span></div><div class="calendar-info"><strong>'+formatDate(selected)+' · '+shift+'</strong><div style="font-size:13px;color:var(--dim)">'+(count?count+' рейсов запланировано':'Рейсов на эту дату пока нет')+'</div><button class="btn primary" style="margin-top:10px;width:100%" onclick="openCalendarDate(&quot;'+selected+'&quot;)">Открыть расписание дня</button></div><button class="btn" style="width:100%;margin-top:10px" onclick="calendarSelected=localDateISO();calendarMonth=new Date();render()">Перейти к сегодняшней дате</button>';
+list.innerHTML='<div class="section-heading">Мой график смен</div><div class="calendar-head"><button class="btn" onclick="changeCalendarMonth(-1)">‹</button><div class="calendar-month">'+names[calendarMonth.getMonth()]+' '+calendarMonth.getFullYear()+'</div><button class="btn" onclick="changeCalendarMonth(1)">›</button></div><div class="calendar-grid">'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>'<div class="calendar-weekday">'+x+'</div>').join('')+cells+'</div><div class="calendar-legend"><span><i class="legend-dot" style="background:#2563eb"></i>День</span><span><i class="legend-dot" style="background:#0f766e"></i>Ночь</span><span><i class="legend-dot" style="background:#d97706"></i>Отсыпной</span><span><i class="legend-dot" style="background:#64748b"></i>Выходной</span></div><div class="calendar-info"><strong>'+formatDate(selected)+' · '+shift+'</strong><div style="font-size:13px;color:var(--dim)">'+(count?count+' рейсов запланировано':'Рейсов на эту дату пока нет')+'</div><button class="btn primary" style="margin-top:10px;width:100%" onclick="openCalendarDate(&quot;'+selected+'&quot;)">Открыть расписание дня</button></div><button class="btn" style="width:100%;margin-top:10px" onclick="calendarSelected=localDateISO();calendarMonth=new Date();render()">Перейти к сегодняшней дате</button>'+calendarStatsHtml();
 }
 function render() {
   const list = document.getElementById('list');
@@ -825,7 +860,7 @@ function importBackup(event) {
 }
 
 function exportCSV() {
-  const rows = [['Авиакомпания','Номер рейса','Направление','Дата','Время рейса','Тип задачи','Начало задачи','Окончание задачи','Стойки регистрации','Выходы на посадку','Место стоянки ВС'], ...flights.map(f => [f.airline || '',f.number || '',f.destination || '',f.date || '',f.time || '',f.taskType || 'Регистрация',f.taskStart || '',f.taskEnd || '',f.checkinCounters || '',f.gates || '',f.aircraftStand || ''])];
+  const rows = [['Авиакомпания','Номер рейса','Направление','Дата','Время рейса','Тип задачи','Подработка','Начало задачи','Окончание задачи','Стойки регистрации','Выходы на посадку','Место стоянки ВС'], ...flights.map(f => [f.airline || '',f.number || '',f.destination || '',f.date || '',f.time || '',f.taskType || 'Регистрация',f.sideJob ? 'Да' : 'Нет',f.taskStart || '',f.taskEnd || '',f.checkinCounters || '',f.gates || '',f.aircraftStand || ''])];
   const csv = '\uFEFF' + rows.map(row => row.map(value => '"' + String(value).replace(/"/g,'""') + '"').join(';')).join('\r\n');
   downloadFile(csv, 'dme-flights-' + localDateISO() + '.csv', 'text/csv;charset=utf-8');
 }
@@ -1016,6 +1051,7 @@ function openForm(id = null) {
   document.getElementById('f-date').value = f ? f.date : new Date().toISOString().slice(0,10);
   document.getElementById('f-time').value = f ? (f.time || '') : '12:00';
   document.getElementById('f-task-type').value = f ? (f.taskType || 'Регистрация') : 'Регистрация';
+  document.getElementById('f-side-job').checked = !!(f && f.sideJob);
   document.getElementById('f-task-start').value = f ? (f.taskStart || '') : '';
   document.getElementById('f-task-end').value = f ? (f.taskEnd || '') : '';
   document.getElementById('f-checkin-counters').value = f ? (f.checkinCounters || '') : '';
@@ -1041,6 +1077,7 @@ function saveFlight() {
   const date = document.getElementById('f-date').value;
   const time = document.getElementById('f-time').value;
   const taskType = document.getElementById('f-task-type').value;
+  const sideJob = document.getElementById('f-side-job').checked;
   const taskStart = document.getElementById('f-task-start').value;
   const taskEnd = document.getElementById('f-task-end').value;
   const checkinCounters = document.getElementById('f-checkin-counters').value.trim();
@@ -1062,11 +1099,11 @@ function saveFlight() {
 
   if (editingId) {
     const f = flights.find(x => x.id === editingId);
-    Object.assign(f, { airline, number, destination, date, time, taskType, taskStart, taskEnd, checkinCounters, gates, gateSector, aircraftStand });
+    Object.assign(f, { airline, number, destination, date, time, taskType, sideJob, taskStart, taskEnd, checkinCounters, gates, gateSector, aircraftStand });
   } else {
     flights.push({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      airline, number, destination, date, time, taskType, taskStart, taskEnd, checkinCounters, gates, gateSector, aircraftStand
+      airline, number, destination, date, time, taskType, sideJob, taskStart, taskEnd, checkinCounters, gates, gateSector, aircraftStand
     });
   }
 
