@@ -410,8 +410,8 @@ let flights = [];
 let editingId = null;
 let activeTab = 'flights';
 let scheduleDate = null;
-let calendarMonth = new Date(2026,10,1);
-let calendarSelected = '2026-11-14';
+let calendarMonth = new Date();
+let calendarSelected = localDateISO();
 const SHIFT_ANCHOR_DATE = '2026-11-14';
 const VAULT_KEY = 'dme_password_vault_v1';
 let vaultRecords = [];
@@ -470,6 +470,11 @@ const STATUS_COLORS = {
 };
 
 function switchTab(tab) {
+  // При каждом открытии календаря показываем текущую дату и месяц.
+  if (tab === 'calendar') {
+    calendarSelected = localDateISO();
+    calendarMonth = new Date();
+  }
   activeTab = tab;
   document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
   const addButton = document.getElementById('addFlightBtn');
